@@ -1,0 +1,12 @@
+{
+  "notice":"All documents, symbols and rates are fabricated solely for testing. No real investment information.",
+  "documents":{
+    "POL-INTEREST":"Demo policy: simple interest = principal × annual decimal interest rate × days / explicitly supplied day-count basis. Round final result to 2 decimal places, half up.",
+    "POL-PNL":"Demo policy: long position gross P&L = (exit price − entry price) × units; preserve the sign.",
+    "POL-FEE":"Demo policy: buy order gross = price × units. Commission = max(gross × decimal rate, minimum commission). Total = gross + commission. Round at report output to 2 decimal places, half up.",
+    "POL-BOND":"Demo policy: coupon per period = face value × decimal annual coupon rate ÷ number of coupons per year. No market price effect.",
+    "POL-NAV":"Demo policy: NAV per unit = (assets − liabilities) ÷ issued units; units must be strictly positive.",
+    "SNAP-MOCK-A":"Synthetic historical data: MOCK-A price 12.30, date 2030-01-02, fictional."
+  },
+  "quotes":{"MOCK-A":{"price":"12.30","date":"2030-01-02","document":"SNAP-MOCK-A"}}
+}
