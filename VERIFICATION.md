@@ -1,6 +1,6 @@
 # Reproducibility record
 
-Reference environment: Linux, Python 3.12.16, local HTTP on loopback. Python 3.9+ standard-library support is intended. Windows and Python 3.9 were not executed in this local verification; the workflow configuration includes Python 3.9 and 3.12.
+Reference environment: Linux, Python 3.12.16, local HTTP on loopback. Python 3.9+ standard-library support is intended. Windows and Python 3.9 were not executed in this local verification. Hosted CI targets Python 3.12, the verified runtime.
 
 ## Executed locally
 
@@ -26,4 +26,4 @@ Reference environment: Linux, Python 3.12.16, local HTTP on loopback. Python 3.9
 
 The reported 11/11 detection rate concerns the deliberately seeded test scenarios alone. No actual AI model, market API, trading system, personal record or external service was involved.
 
-This record describes the local reference run, not a claim that any hosted CI has completed.
+The initial hosted CI run completed the Python 3.12 test and report steps, but its Python 3.9 matrix job was blocked before testing: setup-python could not install that version on the Ubuntu 26.04 runner. The workflow therefore targets Python 3.12 only; see the repository Actions tab for the current run result.
