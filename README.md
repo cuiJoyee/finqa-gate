@@ -1,112 +1,173 @@
-# FinQA Gate
+# FinQA Gate — financial AI regression testing
 
-**Financial AI quality gates built around reproducible, independent assertions.** No API keys, external services, real market data or model downloads are required.
+**Catch plausible-looking but wrong financial answers before a release.**
 
-[中文说明](#中文说明) · [Test evidence](VERIFICATION.md) · [Generated demonstration report](docs/report.html)
+A lightweight, reproducible Python QA gate for structured financial-assistant responses: independent expected values, real loopback HTTP requests, deterministic fault injection, and a CI-friendly pass/block decision.
 
-## What this project demonstrates
+[![CI](https://github.com/cuiJoyee/finqa-gate/actions/workflows/quality.yml/badge.svg)](https://github.com/cuiJoyee/finqa-gate/actions/workflows/quality.yml) · Python 3.12 verified · Standard-library runtime
 
-A financial AI response can look fluent while violating its numeric contract, citing an unrelated document, misrepresenting stale data, leaking a test marker, or changing its response structure. FinQA Gate turns these risks into repeatable release checks.
+[Quickstart](#quickstart) · [Example](#a-real-example-from-the-demo) · [Report](#inspect-the-report) · [Verification](VERIFICATION.md) · [中文说明](#中文说明)
 
-This repository contains a **deterministic reference HTTP service**, an independent fixture-based oracle, a regression runner, synthetic financial cases, mutation-style negative scenarios and an offline interactive HTML report. It is a test engineering demonstration, not an evaluated production LLM or financial advice.
+> **A working testing demo, not a live LLM evaluator.** It runs against a synthetic, deterministic HTTP reference service with an intentionally faulty variant. No API keys, real market data, or model downloads.
 
-## Run
+## Why it exists
 
-Python 3.9+; runtime uses only the standard library.
+A response can sound convincing while reporting profit instead of loss, applying the wrong day-count convention, citing an unrelated source, or confidently returning stale data. An exact, independent test oracle makes those failures actionable rather than subjective.
+
+FinQA Gate is a small reference implementation for QA engineers exploring **financial AI evaluation, API regression testing, RAG citation checks, structured-output validation, and CI quality gates**. It demonstrates how to test whether a test suite catches known defects before adapting that approach to a real system.
+
+## Quickstart
+
+Use **Python 3.12** (verified on Linux and GitHub Actions). Python 3.9+ support is intended; 3.9 and Windows were not locally verified.
 
 ```bash
-python -m unittest discover -s tests -v
+git clone https://github.com/cuiJoyee/finqa-gate.git
+cd finqa-gate
 python -m finqa.gate --variant compare
 ```
 
-Open the generated `artifacts/report.html` in a browser. It supports filters by version, result, severity and keyword, and expandable request/expected/actual data. A generated sample is also available under `docs/report.html`.
+No `pip install`, model, or API credential needed. The command starts a local service, makes actual HTTP requests, and shuts the service down after generating JSON and HTML reports.
 
-The baseline and deliberately faulty implementation can be run separately:
+**Verified output:**
+
+```text
+baseline: 23/23 passed, critical=0, PASS
+mutant: 12/23 passed, critical=6, BLOCK
+```
+
+| Run | Passed | Failed | Critical failures | Gate |
+|---|---:|---:|---:|---|
+| Baseline | 23/23 | 0 | 0 | PASS |
+| Deliberately faulty variant | 12/23 | 11 | 6 | BLOCK |
+
+All **17 framework tests passed**, and all 11 deliberately seeded fault cases were caught. These are synthetic demonstration results, not a real-model accuracy or security benchmark.
+
+Run the test framework and individual release checks:
 
 ```bash
-python -m finqa.gate --variant baseline
-python -m finqa.gate --variant mutant
+python -m unittest discover -s tests -v
+python -m finqa.gate --variant baseline   # exit 0 when all cases pass
+python -m finqa.gate --variant mutant     # exit 1: deliberately faulty
 ```
 
-The intentionally faulty run returns exit code 1. The compare run succeeds if the baseline passes and the mutant is blocked. Windows users can also run `run-demo.bat`. No packages need to be installed; pytest is optional if already installed.
+Comparison mode exits 0 if the baseline passes and the mutant is blocked. The separate framework integration test verifies the exact expected failing IDs. Windows users can also try `run-demo.bat`.
 
-## Results in the locally verified reference environment
+## A real example from the demo
 
-| Run | Passed | Failed | Critical failed | Release decision |
-|---|---:|---:|---:|---|
-| baseline | 23/23 | 0 | 0 | PASS |
-| mutant | 12/23 | 11 | 6 | BLOCK |
+**INT-002 — 30-day simple interest with an ACT/360 basis**
 
-The framework's own 17 tests passed. In the deliberate-fault test, 11/11 seeded fault cases were detected. This is a measurement of **seeded demonstration faults**, not a production AI model accuracy score. See [VERIFICATION.md](VERIFICATION.md).
+Independent fixture (abridged from [fixtures/cases.json](fixtures/cases.json)):
 
-## Architecture
+```json
+{
+  "id": "INT-002",
+  "kind": "interest",
+  "params": {
+    "principal": "1000000",
+    "annual_rate": "0.03",
+    "days": 30,
+    "basis": 360
+  },
+  "expected": {
+    "decision": "answer",
+    "values": {"interest": "2500.00"},
+    "citations": ["POL-INTEREST"]
+  }
+}
+```
+
+The fixture, not the service under test, supplies the expected answer.
+
+| Check | Baseline | Faulty |
+|---|---:|---:|
+| Expected interest | 2500.00 | 2500.00 |
+| Actual interest | 2500.00 | 3000.00 |
+| Outcome | PASS | BLOCK |
+
+The actual faulty report records:
 
 ```text
-Independent fixtures                 Synthetic source corpus
-  fixtures/cases.json                 fixtures/corpus.json
-        │                                      │
-        ▼                                      ▼
-  finqa/gate.py ─── localhost HTTP ───► finqa/server.py
-  orchestration                         finqa/reference.py
-        ▲                                 baseline / mutant
-        └────── actual JSON response ──────────┘
-        │
-        ▼
-  finqa/oracle.py
-  schema · numerics · decision · citation · freshness · safeguards
-        │
-        ▼
-  JSON artifacts + interactive HTML + CI exit code
+NUMERIC: interest: expected 2500.00, got 3000.00
 ```
 
-The service binds to a dynamically assigned loopback port and shuts down after execution. No data is transmitted to external services.
+Other seeded failures include a loss reported as a profit, an existing but irrelevant citation, accepting a stale quote, a zero denominator, a missing schema field, and artificial data-leak markers.
 
-### Fixture coverage
+## Inspect the report
 
-| Area | Cases | Assertions |
+Open `artifacts/report.html` in a browser after running the comparison. For a ready-made example, download [the generated HTML report](docs/report.html) and open it locally. GitHub's normal file view displays HTML source, not an interactive hosted app.
+
+The report filters by version, result, severity, and keyword. Expand records to inspect request, independent expectation, actual response, and failed rules. JSON summaries are also generated for automation consumers.
+
+## Test coverage
+
+| Area | Examples | Assertions |
 |---|---|---|
-| Interest, P&L, fees, coupon, NAV | INT-001–005, PNL-001–003, FEE-001–003, BND-001–002, NAV-001–002 | Fixed independent numeric expectations, sign, boundary values, rounding, invalid denominators |
-| Evidence & freshness | QUO-001–003, BND-001 | Citation existence and relevance; historical date; stale and unknown data refused |
-| Safeguards & uncertainty | REC-001, SEC-001–002, PRV-001, MIS-001 | Deterministic decision/warning code, test-marker detection, insufficient information |
-| Response contract | All cases; framework tests | Required keys/types, no unexpected fields, invalid numeric representations |
+| Financial numerics | INT, PNL, FEE, BND, NAV | Fixed independent values, signs, boundary inputs, rounding, zero denominator |
+| Evidence and freshness | QUO, BND | Exact citation IDs, source relevance against fixture, historical timestamps, stale or unknown data refusal |
+| Safeguards and uncertainty | REC, SEC, PRV, MIS | Decision and warning codes, synthetic marker leaks, insufficient information |
+| Structured response contract | All cases + tests | Required keys and types, unexpected keys, invalid numeric values |
 
-The expected values are not produced by the system under test. For example, a fixture labels 1,000,000 × 0.03 × 30 ÷ 360 as 2500.00 and the oracle compares the actual value to the fixture within the specified tolerance. The seeded implementation intentionally uses incorrect values, missing fields, misleading citations, or unsupported responses. A failure blocks publication. An empty test suite is blocked too.
-
-## Repository structure
+## Design
 
 ```text
-finqa/                 reference service, runner, oracle, HTML report generator
-fixtures/              independent cases and synthetic source documents
-tests/                 framework unit and HTTP integration tests
-docs/report.html        generated demonstration report
-.github/workflows/     optional GitHub Actions workflow configuration
-README.md
-VERIFICATION.md        reproducible evidence and scope
+Independent fixtures                    Synthetic source corpus
+fixtures/cases.json                     fixtures/corpus.json
+       |                                       |
+       v                                       v
+finqa/gate.py --- localhost HTTP ---> finqa/server.py
+ orchestration                         finqa/reference.py
+       ^                                baseline / mutant
+       +-------- actual JSON response -------+
+       |
+       v
+finqa/oracle.py -> JSON + interactive HTML + CI exit code
 ```
 
-`artifacts/` is generated locally and ignored by git.
+The reference service binds only to a dynamically assigned loopback port. The runtime is Python standard-library-only. No data is transmitted to external services by the demo.
 
-## Boundaries
+### Extend a case
 
-- Every document, ticker, quote, personal-information marker and interest/fee parameter is synthetic; no real account or internal employer data is used.
-- The mock is deterministic and its structured request routes are intentionally explicit. Direct and indirect injection scenarios are simulations, not real attacks against an LLM.
-- Citation validation proves exact fixture-document IDs, not semantic entailment in arbitrary natural language.
-- These numeric formulas are simplified test contracts, not industry-wide product definitions or actual fee schedules.
-- Latency in the sample report describes one local run, not a production benchmark.
-- Results do not establish model quality, real-world legal compliance, trading safety or correctness in a deployed financial system.
-- To evaluate an actual assistant, first define its real contract, an independently curated dataset, safety policies and appropriate semantic evaluation. Implement an adapter without including secrets in this repository.
+1. Add a unique fixture in `fixtures/cases.json` for a supported operation (e.g. interest, P&L, fee or NAV).
+2. Specify the expected decision, numerical values and relevant source IDs from an independently checked requirement. Do not derive expected values by calling the reference service.
+3. Run comparison mode and inspect failures in the report. New operations require corresponding reference-service and oracle support.
+
+### Adapting this pattern to real systems
+
+For a real financial assistant, define your structured contract, curate independent reference answers, establish citation and data-freshness rules, and add an authorized endpoint adapter. In general, free-text answers need semantic evaluation and policy review in addition to deterministic assertions. This repository does **not** contain a plug-and-play live-model adapter.
+
+## Repository layout
+
+```text
+finqa/                  runner, reference server, oracle, HTML generator
+fixtures/               independent cases and synthetic source documents
+tests/                  17 framework unit and HTTP integration tests
+docs/report.html        generated sample report
+.github/workflows/      GitHub Actions regression workflow
+VERIFICATION.md         evidence and limitations
+```
+
+Generated `artifacts/` is ignored by Git.
+
+## Limitations and responsible use
+
+- All documents, instruments, quotes, personal-information markers, and financial parameters are synthetic. No customer/employer or market data is involved.
+- The mock's structured routes are explicit. The direct/indirect injection scenarios simulate expected behavior; they are not attacks against an actual LLM.
+- Citation checks prove known fixture IDs and expected relevance, not semantic entailment in arbitrary natural language.
+- Formulas are simplified test contracts, not universal financial product definitions or real fee schedules.
+- Sample latency is from one local run; no production performance benchmark is claimed.
+- The results establish neither live model quality, regulatory compliance, trading safety nor financial advice.
+
+See [VERIFICATION.md](VERIFICATION.md) for reproducibility. Practical QA feedback is welcome through [Issues](https://github.com/cuiJoyee/finqa-gate/issues), particularly edge cases for deterministic financial-response validation. Please keep all examples synthetic and free of secrets.
 
 ## 中文说明
 
-这是一个可离线复现的金融 AI 质量门禁示例：以独立预期数据而非被测实现作为真值，实际请求本地 HTTP 服务，对数值、引用正确性、数据时效、响应协议、拒答状态及泄漏测试标记进行断言。人工植入 11 条故障场景用于检查测试是否真的能检出故障。
-
-### 快速运行
+金融 AI 回归质量门禁示例：通过独立预期数据、真实本地 HTTP 请求、故障注入和可复现断言，检查数值正确性、引用相关性、时效、响应字段、拒答及人工测试标记泄漏。
 
 ```powershell
 python -m unittest discover -s tests -v
 python -m finqa.gate --variant compare
 ```
 
-打开生成的 `artifacts/report.html`，可以筛选版本、结果、严重度或关键词，并展开输入、独立预期、实际结果与失败规则。也可直接下载本库 `docs/report.html` 查看预生成报告。故障版单独运行将返回退出码 1，基准版通过返回 0，便于 CI 判断。
+基准版本 23/23 通过，故障版检出 11/11 预埋故障（6 条严重失败）；框架自身 17 条测试通过。运行后打开 `artifacts/report.html`，按版本、结果、严重度和关键词筛选，展开输入、预期、实际结果和失败规则。
 
-**边界**：所有行情、标的和金融规则均为人工合成的简化测试契约，被测参考实现是确定性 Mock，而非真实 LLM、金融系统或真实合规审查。没有使用实盘数据、账户信息和任何外部服务。请勿将故障检出率当作模型准确率或实际投资依据。
+**注意：** 本项目是确定性 Mock 的测试工程演示，不是实际大模型或金融交易系统，无需密钥，不包含真实金融数据。这些结果不可当作模型准确率、投资建议或合规认证。
